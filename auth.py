@@ -6,43 +6,31 @@ from sqlalchemy import Column, Integer, String
 from typing import Optional
 from datetime import datetime, timedelta, timezone
 
-# Import database base, session, and password hashing/token libraries
 from database import Base, get_db
 from passlib.context import CryptContext
 from jose import JWTError, jwt
-import os  # --- NEW: Import os ---
-from dotenv import load_dotenv  # --- NEW: Import load_dotenv ---
-load_dotenv()  # --- NEW: Load .env file ---
+import os
+from dotenv import load_dotenv
 
-# --- 1. Security Configuration ---
+load_dotenv()
 
-# Password Hashing
+# Security configuration
 pwd_context = CryptContext(schemes=["argon2"], deprecated="auto")
 
-# JWT Token
-# --- MODIFIED: Read key from environment ---
 SECRET_KEY = os.getenv("SECRET_KEY")
 if not SECRET_KEY:
     raise Exception("Missing SECRET_KEY environment variable")
-# --- END MODIFIED SECTION ---
 
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
-
-# OAuth2 Scheme
-# tokenUrl="token" means the client will post to /token to get a token
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
 
-# --- 2. Database Model (User Table) ---
 class User(Base):
     __tablename__ = 'users'
     id = Column(Integer, primary_key=True, index=True)
     username = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
-
-
-# --- 3. Pydantic Schemas ---
 class UserCreate(BaseModel):
     username: str
     password: str
@@ -72,7 +60,6 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM) # pyright: ignore[reportArgumentType]
     return encoded_jwt
 
-# This is our main dependency for protected endpoints
 async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)):
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -80,11 +67,8 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
         headers={"WWW-Authenticate": "Bearer"},
     )
     
-    # --- ADD THIS CHECK ---
-    # This reassures the type checker that SECRET_KEY is not None.
     if SECRET_KEY is None:
         raise HTTPException(status_code=500, detail="Internal server error: SECRET_KEY not configured")
-    # --- END OF CHECK ---
 
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
@@ -104,8 +88,7 @@ async def get_current_user(token: str = Depends(oauth2_scheme), db: Session = De
 # --- 5. API Router for Authentication ---
 router = APIRouter()
 
-# TEMPORARY Endpoint to create an admin user
-# In a real app, you'd have a proper user signup
+# TODO: Replace with proper user signup system
 @router.post("/create-admin", status_code=status.HTTP_201_CREATED, tags=["Admin Setup"])
 async def create_admin_user(user: UserCreate, db: Session = Depends(get_db)):
 
